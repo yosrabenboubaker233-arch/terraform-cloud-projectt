@@ -1,4 +1,0 @@
-# Copier en terraform.tfvars si besoin d'autres valeurs (aucun secret).
-aws_region   = "us-east-1"
-project_name = "cloud5"
-owner        = "yosra"

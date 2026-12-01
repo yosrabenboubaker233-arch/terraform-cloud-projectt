@@ -1,9 +1,9 @@
 output "bucket_name" {
   description = "Nom du bucket S3."
-  value       = aws_s3_bucket.this.bucket
+  value       = data.aws_s3_bucket.this.id
 }
 
 output "bucket_arn" {
-  description = "ARN du bucket S3 (utilisé par la politique IAM des instances)."
-  value       = aws_s3_bucket.this.arn
+  description = "ARN du bucket S3."
+  value       = data.aws_s3_bucket.this.arn
 }

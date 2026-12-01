@@ -4,7 +4,7 @@ variable "name_prefix" {
 }
 
 variable "bucket_suffix" {
-  description = "Suffixe décrivant l'usage du bucket (ex. assets, logs, backups)."
+  description = "Suffixe décrivant l'usage du bucket (doit correspondre au bucket créé par le bootstrap)."
   type        = string
   default     = "assets"
 
@@ -18,12 +18,6 @@ variable "versioning_enabled" {
   description = "Active le versioning des objets."
   type        = bool
   default     = true
-}
-
-variable "force_destroy" {
-  description = "Autorise terraform destroy même si le bucket contient des objets (true en dev/test)."
-  type        = bool
-  default     = false
 }
 
 variable "transition_to_ia_days" {
@@ -41,10 +35,4 @@ variable "noncurrent_version_expiration_days" {
   description = "Nombre de jours de conservation des anciennes versions d'objets."
   type        = number
   default     = 90
-}
-
-variable "tags" {
-  description = "Tags supplémentaires appliqués aux ressources."
-  type        = map(string)
-  default     = {}
 }

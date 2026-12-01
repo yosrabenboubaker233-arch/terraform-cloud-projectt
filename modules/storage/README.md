@@ -1,14 +1,14 @@
 # Module `storage`
 
-Crée un bucket S3 **privé** pour les ressources, les journaux ou les sauvegardes :
+Gère la **sécurité** du bucket S3 de l'environnement (`<projet>-<env>-assets-<compte>`) :
 
-- **blocage total de l'accès public** (les 4 options) et ACL désactivées (`BucketOwnerEnforced`) ;
-- **chiffrement** SSE-S3 (AES256) par défaut ;
-- **versioning** activé ;
-- une politique de bucket qui **refuse les requêtes non TLS** ;
+- **blocage total de l'accès public** et ACL désactivées ;
+- **chiffrement** SSE-S3 (AES256) ;
+- **versioning** ;
+- une politique qui **refuse les requêtes non TLS** ;
 - un **cycle de vie** : passage en STANDARD_IA, expiration des anciennes versions et nettoyage des envois multipart incomplets.
 
-Le nom du bucket est `<projet>-<env>-<suffixe>-<id_compte>`, ce qui le rend unique au niveau mondial.
+> **Learner Lab** : le bucket est **créé par `bootstrap/bootstrap-backend.ps1`**, puis lu ici avec `data "aws_s3_bucket"`. La ressource `aws_s3_bucket` appelle une API interdite par le lab (`s3:GetBucketObjectLockConfiguration`).
 
 ## Entrées
 
@@ -17,10 +17,8 @@ Le nom du bucket est `<projet>-<env>-<suffixe>-<id_compte>`, ce qui le rend uniq
 | `name_prefix` | string | — | Préfixe `<projet>-<env>` |
 | `bucket_suffix` | string | `assets` | Usage du bucket |
 | `versioning_enabled` | bool | `true` | Versioning |
-| `force_destroy` | bool | `false` | Vider le bucket au `destroy` |
 | `transition_to_ia_days` | number | `30` | Jours avant STANDARD_IA (≥ 30) |
 | `noncurrent_version_expiration_days` | number | `90` | Rétention des anciennes versions |
-| `tags` | map(string) | `{}` | Tags supplémentaires |
 
 ## Sorties
 
@@ -32,6 +30,6 @@ Le nom du bucket est `<projet>-<env>-<suffixe>-<id_compte>`, ce qui le rend uniq
 module "storage" {
   source        = "../../modules/storage"
   name_prefix   = "cloud5-dev"
-  force_destroy = true
+  bucket_suffix = "assets"
 }
 ```

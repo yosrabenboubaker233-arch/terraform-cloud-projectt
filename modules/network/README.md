@@ -42,4 +42,4 @@ module "network" {
 }
 ```
 
->  Chaque NAT Gateway est facturée à l'heure, plus les données qui la traversent. C'est la ressource réseau la plus chère du projet.
+> 💰 Chaque NAT Gateway est facturée à l'heure, plus les données qui la traversent. C'est la ressource réseau la plus chère du projet.

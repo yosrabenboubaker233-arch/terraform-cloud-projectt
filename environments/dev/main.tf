@@ -41,7 +41,6 @@ module "storage" {
 
   name_prefix   = local.name_prefix
   bucket_suffix = "assets"
-  force_destroy = var.s3_force_destroy
 }
 
 module "security" {

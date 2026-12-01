@@ -1,24 +1,25 @@
 ###############################################################################
-# Module storage : bucket S3 privé (ressources, journaux, sauvegardes)
-# avec versioning, chiffrement, blocage d'accès public et cycle de vie.
+# Module storage : sécurité du bucket S3 de l'environnement
+# (versioning, chiffrement, blocage d'accès public, TLS, cycle de vie).
+#
+# Adaptation AWS Academy Learner Lab : le bucket est créé par
+# bootstrap/bootstrap-backend.ps1, car la ressource aws_s3_bucket appelle
+# s3:GetBucketObjectLockConfiguration, interdite par une SCP du lab.
+# Ici, le bucket est lu par un data source et Terraform gère sa configuration.
 ###############################################################################
 
 data "aws_caller_identity" "current" {}
 
 locals {
-  # Le nom d'un bucket est global : on ajoute l'ID du compte pour le rendre unique
   bucket_name = "${var.name_prefix}-${var.bucket_suffix}-${data.aws_caller_identity.current.account_id}"
 }
 
-resource "aws_s3_bucket" "this" {
-  bucket        = local.bucket_name
-  force_destroy = var.force_destroy
-
-  tags = merge(var.tags, { Name = local.bucket_name })
+data "aws_s3_bucket" "this" {
+  bucket = local.bucket_name
 }
 
 resource "aws_s3_bucket_ownership_controls" "this" {
-  bucket = aws_s3_bucket.this.id
+  bucket = data.aws_s3_bucket.this.id
 
   rule {
     object_ownership = "BucketOwnerEnforced" # ACL désactivées
@@ -26,7 +27,7 @@ resource "aws_s3_bucket_ownership_controls" "this" {
 }
 
 resource "aws_s3_bucket_public_access_block" "this" {
-  bucket = aws_s3_bucket.this.id
+  bucket = data.aws_s3_bucket.this.id
 
   block_public_acls       = true
   block_public_policy     = true
@@ -35,7 +36,7 @@ resource "aws_s3_bucket_public_access_block" "this" {
 }
 
 resource "aws_s3_bucket_versioning" "this" {
-  bucket = aws_s3_bucket.this.id
+  bucket = data.aws_s3_bucket.this.id
 
   versioning_configuration {
     status = var.versioning_enabled ? "Enabled" : "Suspended"
@@ -43,7 +44,7 @@ resource "aws_s3_bucket_versioning" "this" {
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "this" {
-  bucket = aws_s3_bucket.this.id
+  bucket = data.aws_s3_bucket.this.id
 
   rule {
     apply_server_side_encryption_by_default {
@@ -66,8 +67,8 @@ data "aws_iam_policy_document" "tls_only" {
     }
 
     resources = [
-      aws_s3_bucket.this.arn,
-      "${aws_s3_bucket.this.arn}/*",
+      data.aws_s3_bucket.this.arn,
+      "${data.aws_s3_bucket.this.arn}/*",
     ]
 
     condition {
@@ -79,14 +80,14 @@ data "aws_iam_policy_document" "tls_only" {
 }
 
 resource "aws_s3_bucket_policy" "this" {
-  bucket = aws_s3_bucket.this.id
+  bucket = data.aws_s3_bucket.this.id
   policy = data.aws_iam_policy_document.tls_only.json
 
   depends_on = [aws_s3_bucket_public_access_block.this]
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "this" {
-  bucket = aws_s3_bucket.this.id
+  bucket = data.aws_s3_bucket.this.id
 
   rule {
     id     = "transition-et-expiration"

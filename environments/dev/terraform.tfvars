@@ -25,4 +25,3 @@ db_deletion_protection     = false
 db_skip_final_snapshot     = true
 
 alb_deletion_protection = false
-s3_force_destroy        = true

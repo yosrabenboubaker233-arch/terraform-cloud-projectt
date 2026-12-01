@@ -159,12 +159,3 @@ variable "db_skip_final_snapshot" {
   type        = bool
   default     = true
 }
-
-# ---------------------------------------------------------------------------
-# Stockage
-# ---------------------------------------------------------------------------
-variable "s3_force_destroy" {
-  description = "Autorise la suppression du bucket même s'il contient des objets."
-  type        = bool
-  default     = true
-}

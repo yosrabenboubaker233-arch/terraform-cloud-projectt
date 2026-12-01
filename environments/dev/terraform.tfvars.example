@@ -28,4 +28,3 @@ db_skip_final_snapshot     = true
 
 certificate_arn         = ""
 alb_deletion_protection = false
-s3_force_destroy        = true

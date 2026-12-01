@@ -26,4 +26,3 @@ db_skip_final_snapshot     = false
 
 # certificate_arn       = "arn:aws:acm:us-east-1:<compte>:certificate/<id>" # pour activer HTTPS
 alb_deletion_protection = true
-s3_force_destroy        = false
