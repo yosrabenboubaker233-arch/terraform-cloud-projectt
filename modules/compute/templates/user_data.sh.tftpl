@@ -1,0 +1,29 @@
+#!/bin/bash
+# user_data : installe un serveur Web léger (nginx) et affiche l'identité de
+# l'instance afin d'observer la répartition des requêtes par l'ALB.
+set -euxo pipefail
+
+dnf -y update
+dnf -y install nginx
+
+# Métadonnées via IMDSv2 (jeton obligatoire)
+TOKEN=$(curl -sS -X PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 300")
+INSTANCE_ID=$(curl -sS -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/instance-id)
+AZ=$(curl -sS -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/placement/availability-zone)
+HOST=$(hostname)
+
+cat > /usr/share/nginx/html/index.html <<EOF
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>${project_name} - ${environment}</title></head>
+<body style="font-family:sans-serif;text-align:center;margin-top:10%">
+  <h1>Terraform Cloud Project</h1>
+  <p>Environnement : <strong>${environment}</strong></p>
+  <p>Host : <strong>$HOST</strong></p>
+  <p>Instance : <strong>$INSTANCE_ID</strong></p>
+  <p>Zone : <strong>$AZ</strong></p>
+</body>
+</html>
+EOF
+
+systemctl enable --now nginx

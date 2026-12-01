@@ -1,0 +1,287 @@
+###############################################################################
+# Pipeline Terraform CI/CD
+#  - Pull Request  : fmt, lint, scan, init, validate et plan pour dev/test/prod
+#                    (plan publié en artefact et dans le résumé du job)
+#  - Push sur main : plan puis apply automatique de DEV
+#  - Manuel        : plan puis apply/destroy de l'environnement choisi ;
+#                    test et prod exigent une approbation (GitHub Environments)
+# Authentification AWS : AWS Academy Learner Lab -> OIDC impossible (création
+# de fournisseur d'identité interdite). Solution de repli du §19.3 : les
+# identifiants temporaires du lab sont stockés dans le coffre "Secrets" de
+# GitHub (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN) et
+# masqués automatiquement dans les journaux. À mettre à jour à chaque session.
+###############################################################################
+name: terraform
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "modules/**"
+      - "environments/**"
+      - ".github/workflows/terraform.yml"
+  push:
+    branches: [main]
+    paths:
+      - "modules/**"
+      - "environments/**"
+      - ".github/workflows/terraform.yml"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Environnement ciblé"
+        type: choice
+        options: [dev, test, prod]
+        required: true
+      action:
+        description: "Action à exécuter"
+        type: choice
+        options: [plan, apply, destroy]
+        default: plan
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-${{ github.event.inputs.environment || github.ref }}
+  cancel-in-progress: false
+
+env:
+  TF_VERSION: "1.16.6"
+  AWS_REGION: us-east-1
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. Qualité : format, lint et analyse de sécurité
+  # ---------------------------------------------------------------------------
+  quality:
+    name: Qualité (fmt, tflint, checkov)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Installer Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: terraform fmt -check
+        run: terraform fmt -check -recursive -diff
+
+      - name: Installer TFLint
+        uses: terraform-linters/setup-tflint@v4
+
+      - name: TFLint
+        run: |
+          tflint --init
+          tflint --recursive --format compact
+
+      - name: Analyse de sécurité (Checkov)
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: .
+          framework: terraform
+          soft_fail: true # rapport informatif, ne bloque pas le pipeline
+          output_format: cli
+
+  # ---------------------------------------------------------------------------
+  # 2. Plan sur les 3 environnements (PR et push sur main)
+  # ---------------------------------------------------------------------------
+  plan:
+    name: Plan ${{ matrix.environment }}
+    needs: quality
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [dev, test, prod]
+    defaults:
+      run:
+        working-directory: environments/${{ matrix.environment }}
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Installer Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Authentification AWS (secrets GitHub)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: terraform init
+        run: terraform init -input=false
+
+      - name: terraform validate
+        run: terraform validate
+
+      - name: terraform plan
+        run: terraform plan -input=false -lock-timeout=5m -out=tfplan
+
+      - name: Plan lisible
+        run: |
+          terraform show -no-color tfplan > plan.txt
+          {
+            echo "## Plan Terraform : ${{ matrix.environment }}"
+            echo '```'
+            grep -E '^(Plan:|No changes)' plan.txt || true
+            echo '```'
+            echo "<details><summary>Plan complet</summary>"
+            echo ""
+            echo '```'
+            head -c 60000 plan.txt
+            echo '```'
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publier le plan
+        uses: actions/upload-artifact@v4
+        with:
+          name: plan-${{ matrix.environment }}
+          path: environments/${{ matrix.environment }}/plan.txt
+          retention-days: 14
+
+  # ---------------------------------------------------------------------------
+  # 3. Déploiement automatique de DEV après fusion sur main
+  # ---------------------------------------------------------------------------
+  deploy-dev:
+    name: Apply dev (automatique)
+    needs: plan
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: dev
+    defaults:
+      run:
+        working-directory: environments/dev
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Authentification AWS (secrets GitHub)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - run: terraform init -input=false
+
+      - run: terraform plan -input=false -lock-timeout=5m -out=tfplan
+
+      - run: terraform apply -input=false -lock-timeout=5m tfplan
+
+      - name: URL de l'application
+        run: |
+          echo "### URL dev : $(terraform output -raw app_url)" >> "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------------------
+  # 4. Déclenchement manuel : plan de l'environnement choisi
+  # ---------------------------------------------------------------------------
+  manual-plan:
+    name: Plan manuel ${{ inputs.environment }} (${{ inputs.action }})
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: environments/${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Authentification AWS (secrets GitHub)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - run: terraform fmt -check -recursive
+        working-directory: .
+
+      - run: terraform init -input=false
+
+      - run: terraform validate
+
+      - name: terraform plan
+        run: terraform plan -input=false -lock-timeout=5m ${{ inputs.action == 'destroy' && '-destroy' || '' }} -out=tfplan
+
+      - name: Plan lisible
+        run: |
+          terraform show -no-color tfplan > plan.txt
+          {
+            echo "## Plan ${{ inputs.action }} : ${{ inputs.environment }}"
+            echo '```'
+            head -c 60000 plan.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publier le plan
+        uses: actions/upload-artifact@v4
+        with:
+          name: manual-plan-${{ inputs.environment }}
+          path: |
+            environments/${{ inputs.environment }}/tfplan
+            environments/${{ inputs.environment }}/plan.txt
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  # 5. Application contrôlée : l'environnement GitHub "test" ou "prod" impose
+  #    une approbation manuelle AVANT le démarrage de ce job.
+  # ---------------------------------------------------------------------------
+  manual-apply:
+    name: "${{ inputs.action }} ${{ inputs.environment }} (validation manuelle)"
+    needs: manual-plan
+    if: github.event_name == 'workflow_dispatch' && inputs.action != 'plan'
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    defaults:
+      run:
+        working-directory: environments/${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Authentification AWS (secrets GitHub)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Récupérer le plan approuvé
+        uses: actions/download-artifact@v4
+        with:
+          name: manual-plan-${{ inputs.environment }}
+          path: environments/${{ inputs.environment }}
+
+      - run: terraform init -input=false
+
+      - name: Appliquer exactement le plan validé
+        run: terraform apply -input=false -lock-timeout=5m tfplan

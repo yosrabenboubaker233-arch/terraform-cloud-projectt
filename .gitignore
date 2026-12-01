@@ -1,31 +1,36 @@
-# Dossiers et état Terraform (contiennent des données sensibles)
+# Répertoires et fichiers locaux Terraform
 **/.terraform/*
 *.tfstate
 *.tfstate.*
+*.tfstate.backup
 crash.log
 crash.*.log
 
-# Plans Terraform
-tfplan
+# Plans (peuvent contenir des valeurs sensibles)
 *.tfplan
+tfplan
 plan.txt
 
-# Variables secrètes ou personnelles
+# Fichiers de variables contenant des secrets ou des valeurs personnelles
 *.secret.tfvars
 *.local.tfvars
+bootstrap/terraform.tfvars
 override.tf
 override.tf.json
 *_override.tf
 *_override.tf.json
 
-# Identifiants
-.aws/
-.env
-*.pem
-*.key
-
-# Éditeurs et système
+# CLI et éditeurs
+.terraformrc
+terraform.rc
 .vscode/
 .idea/
-Thumbs.db
+*.swp
 .DS_Store
+Thumbs.db
+
+# Identifiants (sécurité)
+.aws/
+*.pem
+*.key
+.env
