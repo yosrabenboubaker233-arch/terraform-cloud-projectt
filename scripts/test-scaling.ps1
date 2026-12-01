@@ -1,10 +1,10 @@
 <#
 .SYNOPSIS
-  Test d'Auto Scaling : modifie temporairement la capacité souhaitée de l'ASG.
+  Test d'Auto Scaling : modifie temporairement la capacite souhaitee de l'ASG.
 .EXAMPLE
   .\scripts\test-scaling.ps1 -Environment dev -Desired 3
 .NOTES
-  Le prochain "terraform apply" remet la capacité à la valeur de terraform.tfvars.
+  Le prochain "terraform apply" remet la capacite a la valeur de terraform.tfvars.
 #>
 param(
   [ValidateSet("dev", "test", "prod")][string]$Environment = "dev",
@@ -13,7 +13,7 @@ param(
 )
 
 $asg = terraform -chdir="environments/$Environment" output -raw autoscaling_group_name
-Write-Host "Capacité souhaitée de $asg -> $Desired"
+Write-Host "Capacite souhaitee de $asg -> $Desired"
 aws autoscaling set-desired-capacity --auto-scaling-group-name $asg --desired-capacity $Desired
 
 Write-Host "Attente de $WaitSeconds s ..."

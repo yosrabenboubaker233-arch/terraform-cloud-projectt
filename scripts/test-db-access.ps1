@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Test de sécurité : la base RDS ne doit pas être joignable depuis Internet.
+  Test de securite : la base RDS ne doit pas etre joignable depuis Internet.
 .EXAMPLE
   .\scripts\test-db-access.ps1 -Environment dev
 #>
@@ -18,5 +18,5 @@ $result = Test-NetConnection -ComputerName $dbHost -Port $port -WarningAction Si
 if ($result.TcpTestSucceeded) {
   Write-Host "ECHEC : la base est joignable depuis Internet !" -ForegroundColor Red; exit 1
 } else {
-  Write-Host "OK : accès refusé depuis Internet (adresse privée, SG restreint)." -ForegroundColor Green
+  Write-Host "OK : acces refuse depuis Internet (adresse privee, SG restreint)." -ForegroundColor Green
 }
