@@ -254,3 +254,4 @@ Cette commande demande le plugin Session Manager (`winget install Amazon.Session
 ## Licence
 
 MIT. Voir [LICENSE](LICENSE).
+Démonstration du pipeline CI/CD. 
